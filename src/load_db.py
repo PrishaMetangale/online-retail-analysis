@@ -1,7 +1,3 @@
-"""Load the clean data into SQLite (data/retail.db) as table `lines`.
-
-    python src/load_db.py
-"""
 import sqlite3
 from pathlib import Path
 

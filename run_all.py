@@ -1,8 +1,3 @@
-"""Download -> clean -> load into SQLite -> analysis. About a minute on a laptop.
-
-    pip install -r requirements.txt
-    python run_all.py
-"""
 import subprocess
 import sys
 from pathlib import Path

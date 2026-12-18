@@ -1,13 +1,3 @@
-"""Download the Online Retail dataset (UCI Machine Learning Repository).
-
-Source: Chen, D. (2012). Online Retail [Dataset]. UCI Machine Learning Repository.
-https://doi.org/10.24432/C5BW33 - licensed CC BY 4.0.
-
-The UCI file is an .xlsx; this script fetches a CSV copy of the same 541,909 rows
-published in the Spark: The Definitive Guide repository (databricks/Spark-The-Definitive-Guide).
-
-    python src/download_data.py   -> data/raw/online_retail.csv
-"""
 from pathlib import Path
 from urllib.request import urlretrieve
 

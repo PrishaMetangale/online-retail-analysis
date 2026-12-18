@@ -1,18 +1,3 @@
-"""Audit and clean the Online Retail data. Every rule is logged with how many
-rows and how much revenue it touches.
-
-Rules
-  1. exact duplicate rows                      -> removed
-  2. zero or negative unit price               -> removed (stock write-offs, bad-debt adjustments)
-  3. non-product lines (postage, Amazon fees,  -> kept, but tagged so product
-     bank charges, manual adjustments...)         analysis can leave them out
-  4. cancellations (invoice no. starting "C")  -> kept as negative lines, so they
-                                                  net off against the original order
-  5. missing CustomerID                         -> kept for revenue, left out of customer analysis
-  6. the last month stops on 9 Dec 2011        -> flagged; monthly views use Dec 2010 - Nov 2011
-
-    python src/clean.py   -> data/clean/online_retail_clean.csv, reports/data_quality.md
-"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -32,7 +17,7 @@ def line_type(code: str) -> str:
         return "shipping"
     if code[:5].isdigit():
         return "product"
-    return "fee_or_adjustment"   # AMAZONFEE, BANK CHARGES, M (manual), D (discount), CRUK, S (samples)...
+    return "fee_or_adjustment"
 
 
 def audit_and_clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:

@@ -1,8 +1,3 @@
-"""Run the SQL, work out cohorts and customer value in pandas, draw charts,
-write reports/report.md. Every number in the report is computed here.
-
-    python src/analysis.py
-"""
 from __future__ import annotations
 
 import sqlite3
@@ -44,7 +39,6 @@ def main() -> None:
     con = sqlite3.connect(DB)
     f = {}
 
-    # ---------------- 1. monthly trend
     m = q(con, "01_monthly")
     f["year_revenue"] = m.net_revenue.sum()
     f["nov"] = m.net_revenue[m.month == "2011-11"].iloc[0]
@@ -76,7 +70,6 @@ def main() -> None:
     fig.savefig(CHARTS / "1_monthly_sales.png")
     plt.close(fig)
 
-    # ---------------- 2. cohorts: do new customers come back?
     orders = q(con, "05_customer_orders")
     orders["order_time"] = pd.to_datetime(orders.order_time)
     orders["month"] = orders.order_time.dt.to_period("M")
@@ -95,7 +88,6 @@ def main() -> None:
     f["dec10_size"] = int(size[pd.Period("2010-12")])
     f["new11_size"] = int(size[pd.Period("2011-01"):pd.Period("2011-06")].sum())
     f["one_order_share"] = (orders.groupby("customer_id").invoice_no.nunique() == 1).mean()
-    # new customers in Jan-Jun 2011 who ever ordered again
     rep = orders[orders.cohort.between(pd.Period("2011-01"), pd.Period("2011-06"))]
     f["new11_ever_back"] = (rep.groupby("customer_id").invoice_no.nunique() > 1).mean()
 
@@ -114,7 +106,6 @@ def main() -> None:
     fig.savefig(CHARTS / "2_new_customer_retention.png")
     plt.close(fig)
 
-    # ---------------- 3. customer value and concentration
     cust = q(con, "06_customer_net")
     cust = cust[cust.net_spend > 0].sort_values("net_spend", ascending=False).reset_index(drop=True)
     cust["cum_share"] = cust.net_spend.cumsum() / cust.net_spend.sum()
@@ -155,7 +146,6 @@ def main() -> None:
     fig.savefig(CHARTS / "3_customer_concentration.png")
     plt.close(fig)
 
-    # ---------------- 4. products: naive vs fixed best sellers
     naive = q(con, "03_products_naive")
     prod = q(con, "04_products")
     f["naive_bad"] = int((~naive.stock_code.isin(prod.stock_code.head(10))).sum())
@@ -164,7 +154,6 @@ def main() -> None:
     pos = prod[prod.net_revenue > 0]
     f["top20pct_products_share"] = pos.net_revenue.head(int(len(pos) * 0.2)).sum() / pos.net_revenue.sum()
 
-    # ---------------- 5. countries
     c = q(con, "02_countries")
     c["per_customer"] = c.net_revenue / c.customers
     uk = c[c.country == "United Kingdom"].iloc[0]
@@ -173,105 +162,8 @@ def main() -> None:
     abroad = c[(c.country != "United Kingdom") & (c.country != "Unspecified")]
     f["abroad_per_customer"] = abroad.net_revenue.sum() / abroad.customers.sum()
 
-    write_report(f, naive, prod, c, at_risk)
     for k, v in f.items():
         print(f"{k:24} {v:,.3f}" if isinstance(v, float) else f"{k:24} {v}")
-
-
-def write_report(f, naive, prod, c, at_risk) -> None:
-    dq = (REPORTS / "data_quality.md").read_text().split("\n", 2)[2]
-    naive_rows = "\n".join(f"| {i + 1} | {r.description.title()} | £{r.revenue:,.0f} | {note(r.stock_code, prod)} |"
-                           for i, r in naive.iterrows())
-    prod_rows = "\n".join(f"| {i + 1} | {r.description.title()} | {r.net_units:,} | £{r.net_revenue:,.0f} |"
-                          for i, r in prod.head(10).iterrows())
-    country_rows = "\n".join(f"| {r.country} | £{r.net_revenue:,.0f} | {r.customers:,} | £{r.per_customer:,.0f} |"
-                             for r in c.head(8).itertuples())
-    text = f"""# Online Retail: sales review, Dec 2010 - Dec 2011
-
-*Real transactions of a UK online gift wholesaler (UCI Online Retail dataset, CC BY 4.0). Product sales,
-net of cancellations, in £.*
-
-## Summary
-
-1. **The business is seasonal.** Sep-Nov 2011 brought in {f['sep_nov_share']:.0%} of the year's product sales;
-   November (£{f['nov'] / 1e3:,.0f}k) was {f['nov_vs_avg']:.1f}x a typical Jan-Aug month.
-2. **New customers come back, but not often.** Of customers whose first order was in Jan-Jun 2011,
-   {f['new11_ever_back']:.0%} ordered again at some point, but only about {f['new11_m1_6']:.0%} order in any given later month.
-3. **Sales depend on a few customers.** The top 10% of {f['customers']:,} customers bring {f['top10pct_share']:.0%} of sales;
-   the top 1% bring {f['top1pct_share']:.0%}. **{f['at_risk_count']} of the top 20% ({f['top20_count']}) customers have not
-   ordered in 90+ days** (spend over the year £{f['at_risk_spend'] / 1e3:,.0f}k).
-4. **Overseas buyers are fewer but bigger.** The UK is {f['uk_share']:.0%} of sales; an overseas customer spends
-   £{f['abroad_per_customer']:,.0f} on average against £{f['uk_per_customer']:,.0f} in the UK.
-
-## Recommendations
-
-| # | Action | Why |
-| --- | --- | --- |
-| 1 | Call the {f['at_risk_count']} lapsed high-value customers before the next season ([list](at_risk_customers.csv)) | They spent £{f['at_risk_spend'] / 1e3:,.0f}k between them; winning back a few matters more than many new sign-ups |
-| 2 | A reorder reminder for new customers 30-45 days after their first order | {1 - f['new11_ever_back']:.0%} of new customers never order again, and most of the rest skip months |
-| 3 | Book stock and staff for Sep-Nov by August | {f['sep_nov_share']:.0%} of sales land in three months |
-| 4 | Make CustomerID required at checkout | {f['no_id_share']:.0%} of sales have no customer attached, so they can't be followed up |
-| 5 | Report postage, fees and manual adjustments separately from product sales | Mixed in, postage was the "best-selling product" |
-
-## 1. Sales by month
-
-![Monthly sales](charts/1_monthly_sales.png)
-
-December 2011 is left out: the data stops on 9 December. Counted as a month, it looks like a
-{-f['dec11_naive_drop']:.0%} collapse. Per trading day it was £{f['dec11_per_day'] / 1e3:,.0f}k against
-£{f['nov_per_day'] / 1e3:,.0f}k in November: no collapse.
-
-## 2. Do new customers come back?
-
-![New customer retention](charts/2_new_customer_retention.png)
-
-Customers "first seen" in December 2010 look far more loyal ({f['dec10_m1_6']:.0%} a month against {f['new11_m1_6']:.0%}).
-They are not a real cohort: the data starts on 1 December 2010, so everyone who was already a customer
-appears to be "new" that month. Only customers first seen from January 2011 are truly new.
-
-## 3. Customer concentration
-
-![Customer concentration](charts/3_customer_concentration.png)
-
-{f['no_id_share']:.0%} of product sales have no CustomerID; they are counted in sales totals but not here.
-
-## 4. Best sellers
-
-First attempt: every line with a positive quantity, any stock code.
-
-| # | Item | Revenue | Problem |
-| --- | --- | --- | --- |
-{naive_rows}
-
-{f['naive_bad']} of the top 10 shouldn't be there. Fixed: product codes only, cancellations netted off.
-
-| # | Product | Net units | Net revenue |
-| --- | --- | --- | --- |
-{prod_rows}
-
-The top 20% of {f['products']:,} products bring {f['top20pct_products_share']:.0%} of product sales.
-
-## 5. Countries
-
-| Country | Net sales | Customers | Per customer |
-| --- | --- | --- | --- |
-{country_rows}
-
-## Data quality log
-
-{dq}"""
-    (REPORTS / "report.md").write_text(text)
-
-
-def note(code, prod):
-    if code in ("DOT", "POST", "C2"):
-        return "postage, not a product"
-    if code == "M":
-        return "manual adjustments"
-    row = prod[prod.stock_code == code]
-    if len(row) and row.units_cancelled.iloc[0] > 0.5 * row.units_ordered.iloc[0]:
-        return f"{row.units_cancelled.iloc[0]:,} of {row.units_ordered.iloc[0]:,} units cancelled"
-    return "-"
 
 
 if __name__ == "__main__":

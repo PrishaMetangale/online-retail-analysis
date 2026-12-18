@@ -1,8 +1,3 @@
-"""Territory review: who kept up with the season, which markets lean on one customer,
-and how often a sale gets reversed in a later month.
-
-    python src/territories.py   -> reports/territories.md, reports/charts/4_territory_growth.png
-"""
 from __future__ import annotations
 
 import sqlite3
@@ -17,12 +12,10 @@ import pandas as pd  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 DB, SQL, REPORTS = ROOT / "data" / "retail.db", ROOT / "sql", ROOT / "reports"
 BLUE, ORANGE, GREY, TEXT, TEXT2, GRID = "#257de0", "#f47230", "#9c9c9c", "#191919", "#666666", "#e6e6e6"
-MIN_SALES = 30_000   # spring + autumn; smaller markets swing too much to compare
+MIN_SALES = 30_000
 
 
 def match_cancellations(sales: pd.DataFrame, cancels: pd.DataFrame) -> pd.DataFrame:
-    """Pair each cancellation with the most recent earlier sale of the same item to the same customer.
-    Cancellation invoices don't say which order they reverse, so this is the closest match the data allows."""
     s = sales.sort_values("invoice_date")[["invoice_date", "customer_id", "stock_code"]] \
         .rename(columns={"invoice_date": "sale_date"})
     c = cancels.sort_values("invoice_date")
@@ -38,7 +31,6 @@ def main() -> None:
     con = sqlite3.connect(DB)
     f = {}
 
-    # 1. who kept up with the season
     t = pd.read_sql((SQL / "07_territory_seasons.sql").read_text(), con)
     f["company_growth"] = (t.autumn.sum() / t.spring.sum() - 1) * 100
     t = t[t.spring + t.autumn >= MIN_SALES].copy()
@@ -69,7 +61,6 @@ def main() -> None:
     fig.savefig(REPORTS / "charts" / "4_territory_growth.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # 2. markets that lean on one customer
     cc = pd.read_sql((SQL / "08_customer_by_country.sql").read_text(), con)
     cc = cc[cc.net_sales > 0]
     dep = cc.groupby("country").agg(net_sales=("net_sales", "sum"), customers=("customer_id", "nunique"),
@@ -79,7 +70,6 @@ def main() -> None:
     overseas = dep.drop(index="United Kingdom", errors="ignore").head(10)
     f["one_customer_markets"] = int((overseas.top_share > 50).sum())
 
-    # 3. sales reversed in a later month
     d = pd.read_sql("""select stock_code, revenue, invoice_date, customer_id, is_cancel from lines
                        where line_type = 'product' and customer_id is not null""", con, parse_dates=["invoice_date"])
     m = match_cancellations(d[d.is_cancel == 0], d[d.is_cancel == 1])
@@ -90,64 +80,6 @@ def main() -> None:
     f["median_days"] = m[found].days_after_sale.median()
     f["unmatched_value"] = -m[~found].revenue.sum()
 
-    rows = "\n".join(f"| {r.country} | £{r.spring:,.0f} | £{r.autumn:,.0f} | {r.growth:+.0f}% | {r.vs_company:+.0f} pts |"
-                     for r in t.sort_values("growth", ascending=False).itertuples())
-    dep_rows = "\n".join(f"| {c} | £{r.net_sales:,.0f} | {int(r.customers)} | {r.top_share:.0f}% |"
-                         for c, r in overseas.iterrows())
-    text = f"""# Territory review
-
-*Countries treated as sales territories. Product sales only, net of cancellations. Same data as [report.md](report.md).*
-
-## Summary
-
-1. **Judge growth against the season, not against zero.** The whole company grew {f['company_growth']:.0f}% from spring
-   (Mar-May) to autumn (Sep-Nov) 2011. Against that, Germany's +{t.set_index('country').growth.get('Germany', 0):.0f}% is a miss,
-   and Australia actually shrank.
-2. **{f['one_customer_markets']} of the 10 biggest overseas markets get more than half their sales from one customer.**
-   Those markets are really single accounts: one lost customer and the territory collapses.
-3. **{f['later_share']:.0f}% of cancelled value is cancelled in a later month than the sale** (median {f['median_days']:.0f} days
-   after it). A monthly sales report run on the 1st is overstated until those reversals arrive.
-4. **£{f['unmatched_value']:,.0f} of cancellations can't be traced to any sale in the data**, most likely orders placed before
-   December 2010. Any rule that reverses credit for a cancelled sale needs to say what happens to these.
-
-## 1. Who kept up with the season
-
-![Territory growth](charts/4_territory_growth.png)
-
-| Territory | Spring 2011 | Autumn 2011 | Growth | vs company |
-| --- | --- | --- | --- | --- |
-{rows}
-
-Territories with under £{MIN_SALES:,} across both seasons are left out: a single order swings them.
-
-## 2. Markets that lean on one customer
-
-| Territory | Net sales | Customers | Top customer's share |
-| --- | --- | --- | --- |
-{dep_rows}
-
-## 3. Sales reversed after the month closed
-
-Cancellation invoices don't record which order they reverse, so each one is matched to the most recent earlier sale
-of the same item to the same customer. {f['matched_share']:.0f}% of cancelled value finds a match.
-
-| | Value |
-| --- | --- |
-| Cancelled sales (customers known) | £{f['cancel_value']:,.0f} |
-| Cancelled in a later month than the sale | {f['later_share']:.0f}% |
-| Median days from sale to cancellation | {f['median_days']:.0f} |
-| Cancellations with no matching sale | £{f['unmatched_value']:,.0f} |
-
-## What I'd change
-
-| # | Change | Why |
-| --- | --- | --- |
-| 1 | Set each territory's goal as a share of the company's seasonal lift | Raw growth rewards everyone in autumn and punishes everyone in spring |
-| 2 | Report single-customer territories as key accounts, with their own review | A territory with one customer is an account, not a market |
-| 3 | Re-state last month's sales when late cancellations arrive, or report with a 30-day lag | {f['later_share']:.0f}% of reversals land after the month closes |
-| 4 | Decide upfront how to treat cancellations that match no recorded sale | £{f['unmatched_value']:,.0f} here had nowhere to go |
-"""
-    (REPORTS / "territories.md").write_text(text)
     for k, v in f.items():
         print(f"{k:22} {v:,.2f}" if isinstance(v, float) else f"{k:22} {v}")
 
