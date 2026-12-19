@@ -4,7 +4,7 @@ A year of real orders (Dec 2010 - Dec 2011) from a UK online gift wholesaler. 54
 
 [report](reports/report.md) · [territory review](reports/territories.md)
 
-## Findings
+## findings
 
 - very seasonal, Sep-Nov is 38% of the year's sales and November is 2.3x a normal month
 - top 10% of customers bring 60% of sales. 63 of the top 20% haven't ordered in 90+ days (£266k over the year), list is in [reports/at_risk_customers.csv](reports/at_risk_customers.csv)
@@ -20,16 +20,16 @@ Territories (countries as sales territories):
 
 ![Territory growth](reports/charts/4_territory_growth.png)
 
-## Data problems
+## data problems
 
 - first best seller list had DOTCOM POSTAGE at #1, plus "Manual" and "POSTAGE". #3 was one 80,995 unit order cancelled 12 min later. Now only product stock codes, with cancellations (C invoices) netted off. 5 of the top 10 changed
 - Dec 2011 looked like a 69% crash, but the data stops on 9 Dec. Per trading day Dec was £55k vs £55k in Nov, so the partial month is left out of trends
-- Dec 2010 customers looked way more loyal (37% a month vs 22%) because the data starts 1 Dec 2010 and every existing customer looks new that month. Only 2011 cohorts are compared
-- cancellations don't say which order they reverse. Matched each to the latest earlier sale of the same item to the same customer (95% of value matched), the rest is reported separately
+- Dec 2010 customers looked way more loyal (37% a month vs 22%) becuase the data starts 1 Dec 2010 and every existing customer looks new that month. Only 2011 cohorts are compared
+- cancellations don't say which order they reverse. Matched each to the latest earlier sale of the same item to the same customer (95% of value matched), the rest is reported seperately
 - 25% of rows have no CustomerID but that's only 15% of sales, so kept in totals and left out of customer analysis
 - 5,268 exact duplicate rows and 2,512 lines at £0 or negative price removed. Every rule is in [reports/data_quality.md](reports/data_quality.md)
 
-## Run
+## run
 
 ```bash
 pip install -r requirements.txt

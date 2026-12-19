@@ -20,7 +20,7 @@ def line_type(code: str) -> str:
     return "fee_or_adjustment"
 
 
-def audit_and_clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def audit_and_clean(raw):
     df = raw.rename(columns={"InvoiceNo": "invoice_no", "StockCode": "stock_code", "Description": "description",
                              "Quantity": "qty", "InvoiceDate": "invoice_date", "UnitPrice": "unit_price",
                              "CustomerID": "customer_id", "Country": "country"}).copy()
@@ -54,10 +54,11 @@ def audit_and_clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     partial = df.invoice_date >= last_day.to_period("M").start_time
     add(f"Partial last month (data ends {last_day:%d %b %Y})", partial, "left out of monthly trends")
     df["partial_month"] = partial
+    # df.to_csv("check.csv")
     return df, pd.DataFrame(log)
 
 
-def main() -> None:
+def main():
     raw = pd.read_csv(RAW, dtype={"CustomerID": str, "InvoiceNo": str, "StockCode": str})
     clean, log = audit_and_clean(raw)
     CLEAN.parent.mkdir(parents=True, exist_ok=True)

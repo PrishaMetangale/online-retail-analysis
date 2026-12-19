@@ -27,7 +27,8 @@ def match_cancellations(sales: pd.DataFrame, cancels: pd.DataFrame) -> pd.DataFr
     return m
 
 
-def main() -> None:
+def main():
+    # countries = territories, only product lines
     con = sqlite3.connect(DB)
     f = {}
 
